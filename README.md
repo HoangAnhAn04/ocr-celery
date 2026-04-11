@@ -1,112 +1,242 @@
-# OCR_SOHOA
-OCR core số hóa tài liệu cho khối Đảng và Chính quyền
+# OCR Celery Pipeline
 
-Getting started
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? Use the template at the bottom!
+Hệ thống OCR bất đồng bộ sử dụng FastAPI + Celery + RabbitMQ + PostgreSQL, có UI để gửi job và theo dõi trạng thái xử lý.
 
-Add your files
+## 1) Tổng quan kiến trúc
 
+- API gateway: `app/main_celery.py` (port mặc định `9090`)
+- Broker: RabbitMQ (`5672`, dashboard `15672`)
+- Result backend: PostgreSQL (`5432`)
+- Detectron2 microservice: `app/detectron2_api.py` (port `8003`)
+- Vision LLM endpoint: mặc định `http://localhost:8005/v1/chat/completions`
+- Verify endpoint (Ollama): mặc định `http://172.16.30.69:11434/api/chat`
+- UI static: thư mục `ui/`
 
- Create or upload files
+Pipeline Celery theo queue:
 
- Add files using the command line or push an existing Git repository with the following command:
+1. `prepare_queue` -> routing + chuẩn bị dữ liệu
+2. `process_queue` -> OCR/flow xử lý chính
+3. `webhook_queue` -> gửi callback kết quả
+4. `db_queue` -> lưu kết quả xử lý
+5. `verify_queue` -> verify bổ sung
 
+## 2) Yêu cầu hệ thống
 
-cd existing_repo
-git remote add origin http://newgit.cnttvietnam.com.vn/trungvd/ocr_sohoa.git
-git branch -M main
-git push -uf origin main
+- Docker + Docker Compose
+- Python 3.10/3.11
+- GPU + CUDA (khuyến nghị cho Detectron2/vLLM)
+- Linux/WSL2 khuyến nghị (script hiện tại đang hardcode đường dẫn Linux)
 
+Lưu ý:
 
+- File `start-service.sh` đang dùng đường dẫn `/home/...`, cần chỉnh lại nếu máy bạn khác.
+- Trên Windows nên chạy trong WSL2 để ổn định hơn.
 
-Integrate with your tools
+## 3) Cài đặt
 
+### 3.1 Clone và cài dependency Python
 
- Set up project integrations
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements_v3.txt
+```
 
+Nếu dùng PowerShell:
 
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements_v3.txt
+```
 
-Collaborate with your team
+### 3.2 Khởi động RabbitMQ + PostgreSQL
 
+```bash
+docker compose up -d
+```
 
- Invite team members and collaborators
+Kiểm tra nhanh:
 
+- RabbitMQ UI: `http://localhost:15672` (guest/guest)
+- PostgreSQL: `localhost:5432`
 
- Create a new merge request
+## 4) Cấu hình môi trường (.env)
 
+Tạo file `.env` tại root project, ví dụ:
 
- Automatically close issues from merge requests
+```env
+# Bắt buộc cho Celery
+CELERY_BROKER_URL=amqp://guest:guest@localhost:5672//
+CELERY_RESULT_BACKEND=db+postgresql://celery_user:tryAndTouchThisBitch@localhost:5432/celery_results
 
+# DB metadata/template (nếu cần truy vấn DB nghiệp vụ)
+POSTGRES_HOST=localhost
+POSTGRES_DB=digi_ocr_ocr_cq
+POSTGRES_USER=user
+POSTGRES_PW=your_password
 
- Enable merge request approvals
+# Service endpoint
+DETECTRON2_API_URL=http://localhost:8003/detectron2/detect
+VLLM_API_URL=http://localhost:8005/v1/chat/completions
+OLLAMA_API_URL=http://localhost:11434/api/chat
+FLOWER_URL=http://localhost:5555
 
+# Tùy chọn
+DETAIL_VERIFY_CHECK=true
+S3_REGION=us-east-1
+S3_SSL=false
+ORG_NAME_1=
+ORG_NAME_4=
+LLM_MODEL=
+```
 
- Automatically merge when pipeline succeeds
+## 5) Chạy dịch vụ
 
+Có 2 cách: dùng script có sẵn hoặc chạy tay.
 
+### 5.1 Cách 1 - Script có sẵn (Linux/WSL)
 
-Test and Deploy
-Use the built-in continuous integration in GitLab.
+Chỉnh lại biến đường dẫn trong `start-service.sh` trước khi chạy:
 
+- `CONDA_PATH`
+- `CONDA_ENV_NAME`
+- `PROJECT_DIR`
 
- Get started with GitLab CI/CD
+Sau đó:
 
+```bash
+bash start-service.sh
+```
 
- Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)
+Dừng dịch vụ:
 
+```bash
+bash stop-service.sh
+```
 
- Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy
+### 5.2 Cách 2 - Chạy tay từng thành phần
 
+Mở nhiều terminal:
 
- Use pull-based deployments for improved Kubernetes management
+Terminal 1 - Detectron2 service
 
+```bash
+uvicorn app.detectron2_api:app --host 0.0.0.0 --port 8003
+```
 
- Set up protected environments
+Terminal 2 - Main API
 
+```bash
+uvicorn app.main_celery:app --host 0.0.0.0 --port 9090
+```
 
+Terminal 3-7 - Celery workers
 
+```bash
+celery -A app.celery_app worker --loglevel=INFO --queues=prepare_queue --concurrency=1
+celery -A app.celery_app worker --loglevel=INFO --queues=process_queue --concurrency=1
+celery -A app.celery_app worker --loglevel=INFO --queues=webhook_queue --concurrency=1
+celery -A app.celery_app worker --loglevel=INFO --queues=db_queue --concurrency=1
+celery -A app.celery_app worker --loglevel=INFO --queues=verify_queue --concurrency=1
+```
 
-Editing this README
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to makeareadme.com for this template.
+Terminal 8 - Flower (tùy chọn)
 
-Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+celery -A app.celery_app flower --port=5555
+```
 
-Name
-Choose a self-explaining name for your project.
+## 6) Chạy UI demo
 
-Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+UI trong thư mục `ui/` là static web, có JavaScript trong `ui/app.js`.
 
-Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Chạy nhanh:
 
-Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+cd ui
+python -m http.server 8080
+```
 
-Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Mở trình duyệt: `http://localhost:8080`
 
-Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Mặc định UI gọi backend:
 
-Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- API base: `http://localhost:9090`
+- Submit OCR: `POST /api/submit-ocr`
+- Poll status: `GET /api/request-status/{request_id}`
 
-Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Lưu ý quan trọng:
 
-Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+- File chọn trên UI chủ yếu để preview.
+- Pipeline OCR thật sử dụng payload có `s3_path`, `access_key`, `secret_key`, `endpoint`.
 
-Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## 7) API chính để test
 
-License
-For open source projects, say how it is licensed.
+### Healthcheck
 
-Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+curl http://localhost:9090/health
+```
+
+### Submit OCR
+
+```bash
+curl -X POST http://localhost:9090/api/submit-ocr \
+  -H "Content-Type: application/json" \
+  -d '{
+    "s3_path":"s3://bucket/path/file.pdf",
+    "customer_id":1,
+    "config_template_id":1,
+    "callback_url":"http://localhost:9090/health",
+    "access_key":"your_access_key",
+    "secret_key":"your_secret_key",
+    "endpoint":"http://localhost:9000",
+    "document_id":123
+  }'
+```
+
+### Check status
+
+```bash
+curl http://localhost:9090/api/request-status/<request_id>
+```
+
+## 8) Lỗi thường gặp
+
+### Lỗi `CELERY_BROKER_URL and CELERY_RESULT_BACKEND must be set`
+
+- Chưa tạo `.env` hoặc chưa export biến môi trường.
+
+### UI mở được nhưng OCR không chạy
+
+- Backend/API hoặc workers chưa chạy.
+- Payload thiếu `s3_path`/S3 credentials.
+
+### Script start không chạy trên Windows
+
+- Script đang phụ thuộc Linux path (`/home/...`).
+- Nên chạy trong WSL2 hoặc chạy tay từng service.
+
+### Detectron2 lỗi model/đường dẫn
+
+- Kiểm tra weight file trong `detectron_weights/`.
+- Kiểm tra path hardcode trong `app/detectron2_api.py`.
+
+## 9) Cấu trúc thư mục
+
+```text
+app/                 # FastAPI, Celery tasks, OCR flows
+ui/                  # Giao diện demo (index.html, styles.css, app.js)
+detectron_weights/   # Trọng số model detectron2
+docker-compose.yaml  # RabbitMQ + PostgreSQL
+start-service.sh     # Script start (Linux/WSL)
+stop-service.sh      # Script stop
+```
+
+## 10) Ghi chú
+
+- README này mô tả trạng thái hiện tại của repo để chạy demo và vận hành local.
+- Nếu đóng gói nộp bài/production, cần bổ sung Dockerfile app, CI/CD multi-arch, docs sơ đồ `.mmd` và tracing Jaeger/OTEL.
