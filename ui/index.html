@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OCR Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark">OCR</div>
+          <div>
+            <div class="brand-title">Nhận dạng tài liệu</div>
+            <div class="brand-subtitle">
+              Thành viên nhóm: An Hoàng Anh - Trần Hải Nam - Đoàn Minh Thành -
+              Nguyễn Công Thành
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="toolbar-card">
+          <div class="toolbar-left">
+            <label class="select-wrap">
+              <span class="select-label">Mẫu chính lý</span>
+              <select id="templateSelect">
+                <option>Mẫu chính lý</option>
+                <option>Chính quyền</option>
+                <option>Lý lịch</option>
+                <option>Hồ sơ</option>
+              </select>
+            </label>
+            <label class="file-btn">
+              <input id="fileInput" type="file" accept=".pdf,.png,.jpg,.jpeg" />
+              Chọn tài liệu
+            </label>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="muted-btn">Quay lại <span>Esc</span></button>
+            <button class="primary-btn outline">Tài liệu trước</button>
+            <button class="primary-btn">Lưu và kế tiếp</button>
+          </div>
+        </section>
+
+        <section class="content-grid">
+          <article class="viewer-card">
+            <div class="viewer-header">
+              <div class="viewer-title-row">
+                <button class="link-btn active">Thay đổi TL</button>
+                <span class="divider">OCR</span>
+                <button class="zoom-btn" data-zoom="out">−</button>
+                <button class="zoom-btn" data-zoom="in">+</button>
+                <button class="zoom-btn" data-zoom="reset">↺</button>
+              </div>
+              <div class="page-title" id="pageTitle">Chưa có tài liệu</div>
+            </div>
+
+            <div class="viewer-stage">
+              <div class="page-frame" id="pageFrame">
+                <div class="page-placeholder" id="pagePlaceholder">
+                  <div class="doc-chip">Tài liệu xem trước</div>
+                  <h2>Thả PDF hoặc ảnh vào đây</h2>
+                </div>
+                <iframe id="pdfFrame" class="pdf-frame" hidden></iframe>
+                <img
+                  id="imagePreview"
+                  class="image-preview"
+                  alt="Xem trước tài liệu"
+                  hidden
+                />
+              </div>
+            </div>
+
+            <div class="viewer-footer">
+              <span>Người nhập:</span>
+              <span>Thời gian nhập: <strong>Chờ tải tài liệu</strong></span>
+            </div>
+          </article>
+
+          <aside class="form-card">
+            <div class="panel-note">
+              Kết quả bên dưới chỉ hiển thị sau khi upload và chạy xử lý ảnh.
+            </div>
+            <div class="field-grid">
+              <div class="field field-wide result-field">
+                <span>Số, ký hiệu</span>
+                <div class="result-box" data-field="soKyHieu"></div>
+              </div>
+
+              <div class="field field-wide result-field">
+                <span>Ngày tháng</span>
+                <div class="result-box" data-field="ngayThang"></div>
+              </div>
+
+              <div class="field field-wide result-field">
+                <span>Tên loại và trích yếu</span>
+                <div
+                  class="result-box result-box-multiline"
+                  data-field="tenLoai"
+                ></div>
+              </div>
+
+              <div class="field field-wide result-field">
+                <span>Tác giả</span>
+                <div
+                  class="result-box result-box-multiline"
+                  data-field="tacGia"
+                ></div>
+              </div>
+
+              <div class="field result-field">
+                <span>Tờ số</span>
+                <div class="result-box" data-field="toSo"></div>
+              </div>
+
+              <div class="field field-wide result-field">
+                <span>Ghi chú</span>
+                <div
+                  class="result-box result-box-multiline muted-empty"
+                  data-field="ghiChu"
+                ></div>
+              </div>
+            </div>
+
+            <div class="side-actions">
+              <button class="secondary-btn">Tự nhận dạng</button>
+              <button class="secondary-btn">Xoá dữ liệu</button>
+            </div>
+          </aside>
+        </section>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
