@@ -27,10 +27,10 @@
             <label class="select-wrap">
               <span class="select-label">Mẫu chính lý</span>
               <select id="templateSelect">
-                <option>Mẫu chính lý</option>
-                <option>Chính quyền</option>
-                <option>Lý lịch</option>
-                <option>Hồ sơ</option>
+                <option value="1">Mẫu chính lý</option>
+                <option value="2">Chính quyền</option>
+                <option value="3">Lý lịch</option>
+                <option value="4">Hồ sơ</option>
               </select>
             </label>
             <label class="file-btn">
@@ -40,9 +40,13 @@
           </div>
 
           <div class="toolbar-right">
-            <button class="muted-btn">Quay lại <span>Esc</span></button>
-            <button class="primary-btn outline">Tài liệu trước</button>
-            <button class="primary-btn">Lưu và kế tiếp</button>
+            <button id="backBtn" class="muted-btn">
+              Quay lại <span>Esc</span>
+            </button>
+            <button id="prevDocBtn" class="primary-btn outline">
+              Tài liệu trước
+            </button>
+            <button id="saveNextBtn" class="primary-btn">Lưu và kế tiếp</button>
           </div>
         </section>
 
@@ -50,11 +54,20 @@
           <article class="viewer-card">
             <div class="viewer-header">
               <div class="viewer-title-row">
-                <button class="link-btn active">Thay đổi TL</button>
+                <button id="changeDocBtn" class="link-btn active" type="button">
+                  Thay đổi TL
+                </button>
                 <span class="divider">OCR</span>
+                <button id="pagePrevBtn" class="zoom-btn" type="button">
+                  ◀
+                </button>
+                <span id="pageCounter" class="page-counter">1/1</span>
+                <button id="pageNextBtn" class="zoom-btn" type="button">
+                  ▶
+                </button>
                 <button class="zoom-btn" data-zoom="out">−</button>
                 <button class="zoom-btn" data-zoom="in">+</button>
-                <button class="zoom-btn" data-zoom="reset">↺</button>
+                <button class="zoom-btn" data-zoom="rotate">↻</button>
               </div>
               <div class="page-title" id="pageTitle">Chưa có tài liệu</div>
             </div>
@@ -66,6 +79,7 @@
                   <h2>Thả PDF hoặc ảnh vào đây</h2>
                 </div>
                 <iframe id="pdfFrame" class="pdf-frame" hidden></iframe>
+                <canvas id="pdfCanvas" class="pdf-canvas" hidden></canvas>
                 <img
                   id="imagePreview"
                   class="image-preview"
@@ -77,28 +91,48 @@
 
             <div class="viewer-footer">
               <span>Người nhập:</span>
-              <span>Thời gian nhập: <strong>Chờ tải tài liệu</strong></span>
+              <span
+                >Thời gian nhập:
+                <strong id="inputTime">Chờ tải tài liệu</strong></span
+              >
             </div>
           </article>
 
           <aside class="form-card">
             <div class="panel-note">
-              Kết quả bên dưới chỉ hiển thị sau khi upload và chạy xử lý ảnh.
+              Kết quả bên dưới chỉ hiển thị sau khi chạy OCR. Người dùng chỉ cần
+              chọn tài liệu và bấm Tự nhận dạng.
+              <div class="status-row">
+                <span id="jobStatus" class="status-chip idle">Chưa chạy</span>
+                <span id="requestIdText" class="request-id"
+                  >Request ID: --</span
+                >
+              </div>
             </div>
+
             <div class="field-grid">
               <div class="field field-wide result-field">
                 <span>Số, ký hiệu</span>
-                <div class="result-box" data-field="soKyHieu"></div>
+                <div
+                  id="resultSoKyHieu"
+                  class="result-box"
+                  data-field="soKyHieu"
+                ></div>
               </div>
 
               <div class="field field-wide result-field">
                 <span>Ngày tháng</span>
-                <div class="result-box" data-field="ngayThang"></div>
+                <div
+                  id="resultNgayThang"
+                  class="result-box"
+                  data-field="ngayThang"
+                ></div>
               </div>
 
               <div class="field field-wide result-field">
                 <span>Tên loại và trích yếu</span>
                 <div
+                  id="resultTenLoai"
                   class="result-box result-box-multiline"
                   data-field="tenLoai"
                 ></div>
@@ -107,6 +141,7 @@
               <div class="field field-wide result-field">
                 <span>Tác giả</span>
                 <div
+                  id="resultTacGia"
                   class="result-box result-box-multiline"
                   data-field="tacGia"
                 ></div>
@@ -114,27 +149,31 @@
 
               <div class="field result-field">
                 <span>Tờ số</span>
-                <div class="result-box" data-field="toSo"></div>
+                <div id="resultToSo" class="result-box" data-field="toSo"></div>
               </div>
 
               <div class="field field-wide result-field">
                 <span>Ghi chú</span>
-                <div
-                  class="result-box result-box-multiline muted-empty"
-                  data-field="ghiChu"
-                ></div>
+                <textarea
+                  id="manualNote"
+                  class="result-box result-box-multiline manual-note"
+                  placeholder="Nhập ghi chú"
+                ></textarea>
               </div>
             </div>
 
             <div class="side-actions">
-              <button class="secondary-btn">Tự nhận dạng</button>
-              <button class="secondary-btn">Xoá dữ liệu</button>
+              <button id="runOcrBtn" class="secondary-btn">Tự nhận dạng</button>
+              <button id="clearResultBtn" class="secondary-btn">
+                Xoá dữ liệu
+              </button>
             </div>
           </aside>
         </section>
       </main>
     </div>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
